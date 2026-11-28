@@ -121,7 +121,7 @@ function SettingsContent({ isAdmin }: { isAdmin: boolean }) {
     <div className="flex flex-col min-h-screen">
       <Header title="Configuración" subtitle="Parámetros de optimización con IA, reglas de automatización y usuarios" />
 
-      <div className="py-6 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-6 max-w-[1280px] w-full items-start">
+      <div className="py-6 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-6 w-full items-start">
         {/* Menú de secciones */}
         <nav aria-label="Secciones de configuración" className="lg:sticky lg:top-28 bg-white rounded-[20px] shadow-[0_8px_30px_rgba(15,23,42,0.06)] p-2 flex lg:flex-col gap-1 overflow-x-auto">
           {sections.map((s) => {
