@@ -46,7 +46,7 @@ export const LeafletRouteMap: React.FC<LeafletRouteMapProps> = ({ cluster, route
   const fitPoints = line.length > 1 ? line : [centroid, ...cluster.incidents.map((i) => [i.latitude, i.longitude] as [number, number])];
 
   return (
-    <div className="relative w-full h-[620px] rounded-2xl overflow-hidden border border-slate-200/80 shadow-xs bg-slate-100">
+    <div className="relative w-full h-full min-h-[360px] rounded-2xl overflow-hidden bg-slate-100">
       <MapContainer center={centroid} zoom={15} scrollWheelZoom={true} className="w-full h-full z-10">
         <MapStyleLayer position="topright" />
         <FitToRoute points={fitPoints} />

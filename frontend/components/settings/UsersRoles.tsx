@@ -2,7 +2,7 @@
 
 /**
  * Usuarios y roles (pantalla A8 · US-10): personas con acceso al panel, invitación, cambio de rol,
- * desactivación, contraseña temporal y registro de actividad. Solo el administrador.
+ * desactivación y contraseña temporal; y el registro de actividad del panel. Solo el administrador.
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -31,11 +31,10 @@ type Notice = { ok: boolean; text: string } | null;
 type Credentials = { name: string; email: string; temp_password: string; emailed?: boolean };
 
 export const UsersRoles: React.FC = () => {
-  const { user: me } = useSession();
+  const { user: me, setUser: setMe } = useSession();
   const [users, setUsers] = useState<StaffUser[] | null>(null);
   const [roles, setRoles] = useState<{ value: StaffRole; label: string }[]>([]);
   const [emailEnabled, setEmailEnabled] = useState(false);
-  const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const [notice, setNotice] = useState<Notice>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [editing, setEditing] = useState<StaffUser | null>(null);
@@ -43,11 +42,10 @@ export const UsersRoles: React.FC = () => {
 
   const load = useCallback(async () => {
     try {
-      const [list, act] = await Promise.all([usersService.list(), usersService.activity(15)]);
+      const list = await usersService.list();
       setUsers(list.users);
       setRoles(list.roles);
       setEmailEnabled(list.emailEnabled);
-      setActivity(act);
     } catch (err) {
       setNotice({ ok: false, text: errorMessage(err) });
     }
@@ -140,26 +138,6 @@ export const UsersRoles: React.FC = () => {
         </div>
       )}
 
-      {/* Registro de actividad */}
-      <div>
-        <p className="text-xs font-semibold text-slate-700 mb-2 flex items-center gap-1.5"><History className="w-3.5 h-3.5" /> Actividad reciente del panel</p>
-        {activity.length === 0 ? (
-          <p className="text-xs text-slate-500">Sin actividad registrada.</p>
-        ) : (
-          <ul className="divide-y divide-slate-100 text-xs">
-            {activity.map((a) => (
-              <li key={a.id} className="py-1.5 flex justify-between gap-4">
-                <span className="text-slate-700 min-w-0">
-                  <b className="text-slate-900">{a.user?.full_name ?? 'Desconocido'}</b> · {a.label}
-                  {a.detail ? <span className="text-slate-500"> {a.detail}</span> : null}
-                </span>
-                <span className="text-slate-400 shrink-0">{dateTime(a.created_at)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
       <InviteSlideOver
         open={inviteOpen}
         roles={roles}
@@ -178,8 +156,10 @@ export const UsersRoles: React.FC = () => {
         roles={roles}
         isMe={editing?.id === me?.id}
         onClose={() => setEditing(null)}
-        onSaved={(message) => {
+        onSaved={(message, saved) => {
           setEditing(null);
+          // Si el administrador editó sus propios datos, el menú de la cuenta se actualiza al momento
+          if (me && saved.id === me.id) setMe({ ...me, full_name: saved.full_name, email: saved.email });
           setNotice({ ok: true, text: message });
           load();
         }}
@@ -193,6 +173,101 @@ export const UsersRoles: React.FC = () => {
       <SlideOver open={!!credentials} onClose={() => setCredentials(null)} title="Acceso creado" subtitle={credentials?.name}>
         {credentials && <CredentialsCard credentials={credentials} />}
       </SlideOver>
+    </section>
+  );
+};
+
+// ── Actividad del panel (sección propia de Configuración) ─────────────────────────────
+
+const ACTIVITY_FILTERS: { key: string; label: string; match: (action: string) => boolean }[] = [
+  { key: 'all', label: 'Todo', match: () => true },
+  { key: 'access', label: 'Ingresos', match: (a) => a.startsWith('login') || a.startsWith('password') },
+  { key: 'users', label: 'Usuarios', match: (a) => a.startsWith('user_') || a === 'profile_updated' },
+  { key: 'ops', label: 'Operación', match: (a) => a.startsWith('incident') || a.startsWith('truck') || a.startsWith('driver') || a === 'clusters_run' || a === 'settings_updated' },
+  { key: 'exports', label: 'Descargas', match: (a) => a.endsWith('_exported') },
+];
+const PAGE = 25;
+
+export const ActivityLog: React.FC = () => {
+  const [entries, setEntries] = useState<ActivityEntry[] | null>(null);
+  const [limit, setLimit] = useState(PAGE);
+  const [filter, setFilter] = useState('all');
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    usersService
+      .activity(Math.min(limit, 100))
+      .then((rows) => !cancelled && (setEntries(rows), setError(null)))
+      .catch((err) => !cancelled && setError(errorMessage(err)))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [limit]);
+
+  const match = ACTIVITY_FILTERS.find((f) => f.key === filter)!.match;
+  const visible = (entries ?? []).filter((e) => match(e.action));
+  const canLoadMore = !!entries && entries.length >= limit && limit < 100;
+
+  return (
+    <section className="bg-white rounded-[20px] shadow-[0_8px_30px_rgba(15,23,42,0.06)] p-6 space-y-4">
+      <div>
+        <h3 className="font-bold text-slate-900 flex items-center gap-2"><History className="w-4 h-4 text-emerald-600" /> Actividad del panel</h3>
+        <p className="text-xs text-slate-500 mt-1">Ingresos, intentos fallidos y cambios hechos por el equipo municipal, del más reciente al más antiguo.</p>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Tipo de actividad">
+        {ACTIVITY_FILTERS.map((f) => (
+          <button
+            key={f.key}
+            type="button"
+            role="tab"
+            aria-selected={filter === f.key}
+            onClick={() => setFilter(f.key)}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer ${filter === f.key ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {error && <p role="alert" className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-rose-50 text-rose-800 text-sm"><AlertCircle className="w-4 h-4 shrink-0" /> {error}</p>}
+
+      {!entries ? (
+        <div className="h-40 rounded-2xl bg-slate-50 animate-pulse" aria-hidden="true" />
+      ) : visible.length === 0 ? (
+        <p className="text-sm text-slate-500 py-4">Sin actividad de este tipo en los registros cargados.</p>
+      ) : (
+        <ul className="divide-y divide-slate-100 text-sm">
+          {visible.map((a) => (
+            <li key={a.id} className="py-2.5 flex justify-between gap-4">
+              <span className="text-slate-700 min-w-0">
+                <b className="text-slate-900">{a.user?.full_name ?? 'Desconocido'}</b>
+                {a.user && <span className="text-xs text-slate-400"> · {a.user.role_label}</span>}
+                <span className="block text-[13px]">
+                  {a.label}
+                  {a.detail ? <span className="text-slate-500"> {a.detail}</span> : null}
+                </span>
+              </span>
+              <span className="text-xs text-slate-400 shrink-0">{dateTime(a.created_at)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {canLoadMore && (
+        <button
+          type="button"
+          onClick={() => setLimit((l) => Math.min(l + PAGE, 100))}
+          disabled={loading}
+          className="w-full h-10 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold cursor-pointer disabled:opacity-60"
+        >
+          {loading ? 'Cargando…' : 'Cargar más'}
+        </button>
+      )}
     </section>
   );
 };
@@ -324,9 +399,12 @@ const EditSlideOver: React.FC<{
   roles: { value: StaffRole; label: string }[];
   isMe: boolean;
   onClose: () => void;
-  onSaved: (message: string) => void;
+  onSaved: (message: string, saved: StaffUser) => void;
   onReset: (c: Credentials) => void;
 }> = ({ user, roles, isMe, onClose, onSaved, onReset }) => {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [role, setRole] = useState<StaffRole | ''>('');
   const [active, setActive] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -334,6 +412,9 @@ const EditSlideOver: React.FC<{
 
   useEffect(() => {
     if (user) {
+      setName(user.full_name);
+      setEmail(user.email);
+      setErrors({});
       setRole(user.role);
       setActive(user.active);
       setError(null);
@@ -342,17 +423,28 @@ const EditSlideOver: React.FC<{
 
   if (!user) return null;
   const isDriver = user.role === 'driver';
-  const changed = role !== user.role || active !== user.active;
+  const nameChanged = name.trim() !== user.full_name;
+  const emailChanged = email.trim().toLowerCase() !== user.email.toLowerCase();
+  const changed = nameChanged || emailChanged || role !== user.role || active !== user.active;
 
   const save = async () => {
-    setSaving(true);
+    const local: Record<string, string> = {};
+    if (name.trim().length < 3) local.full_name = 'Ingrese el nombre completo (mínimo 3 caracteres).';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) local.email = 'Ingrese un correo válido.';
+    setErrors(local);
     setError(null);
+    if (Object.keys(local).length) return;
+    setSaving(true);
     try {
-      const patch: { role?: StaffRole; active?: boolean } = {};
+      const patch: { full_name?: string; email?: string; role?: StaffRole; active?: boolean } = {};
+      if (nameChanged) patch.full_name = name.trim();
+      if (emailChanged) patch.email = email.trim().toLowerCase();
       if (role && role !== user.role) patch.role = role;
       if (active !== user.active) patch.active = active;
-      onSaved((await usersService.update(user.id, patch)).message);
+      const result = await usersService.update(user.id, patch);
+      onSaved(result.message, result.user);
     } catch (err) {
+      setErrors(fieldErrors(err));
       setError(errorMessage(err));
     } finally {
       setSaving(false);
@@ -391,9 +483,13 @@ const EditSlideOver: React.FC<{
         {error && <p role="alert" className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-rose-50 text-rose-800 text-sm"><AlertCircle className="w-4 h-4 shrink-0" /> {error}</p>}
         {isMe && (
           <p className="flex items-start gap-2 text-xs text-slate-600 bg-slate-50 rounded-xl px-3 py-2.5">
-            <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-700" /> Es su propia cuenta: no puede cambiar su rol ni desactivarla.
+            <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-700" /> Es su propia cuenta: puede cambiar su nombre y correo, pero no su rol ni desactivarla.
           </p>
         )}
+
+        <TextField id="edit-name" label="Nombre completo" value={name} onChange={setName} error={errors.full_name} />
+        <TextField id="edit-email" label={isDriver ? 'Correo (con el que entra a la app)' : 'Correo institucional (con el que ingresa al panel)'} type="email" value={email} onChange={setEmail} error={errors.email} />
+        {emailChanged && <p className="-mt-3 text-xs text-amber-800">Desde ahora deberá ingresar con el nuevo correo; su contraseña no cambia.</p>}
 
         {isDriver ? (
           <p className="text-sm text-slate-600 bg-slate-50 rounded-xl px-3.5 py-3">

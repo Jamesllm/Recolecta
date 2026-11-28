@@ -135,7 +135,7 @@ Criterios de aceptacion y estado de cada uno: [docs/sprint-2/criterios-aceptacio
 | `US-07` **Exportar CSV y Resumen del Dia** | «Exportar CSV» en Incidentes (ID, fecha y hora, direccion, coordenadas, categoria, urgencia, estado, zona) con los filtros aplicados; «Exportar resumen» en el Panel general: resumen operativo del dia imprimible o en PDF y en CSV. | `frontend/` (`/incidents`, `/resumen`), `GET /api/incidents/daily-report` |
 | `US-08` **Historial de mis Reportes** | Totales de enviados, resueltos y en proceso; filtros por estado con su cantidad; detalle con linea de seguimiento. | `mobile/` (Mis reportes), `GET /api/reports/mine` |
 | `US-09` **Indicadores del Servicio** | Indicadores por periodo con variacion, reportes por categoria (%), ranking de zonas con espera media, cumplimiento frente a la meta (80 %) y «Descargar informe» en CSV. | `frontend/` (`/analytics`), `GET /api/analytics` |
-| `US-10` **Ingreso al Panel, Usuarios y Roles** | «Ingresa al panel» con cuenta institucional; roles administrador, gestor e inspector; invitar usuario con contrasena temporal (se cambia al primer ingreso); cambiar rol y desactivar acceso; registro de actividad. | `frontend/` (`/login`, Configuracion), `POST /api/panel/login`, `/api/users` |
+| `US-10` **Ingreso al Panel, Usuarios y Roles** | «Ingresa al panel» con cuenta institucional; roles administrador, gestor e inspector; invitar usuario con contrasena temporal (se cambia al primer ingreso); editar nombre y correo, cambiar rol y desactivar acceso; «Mi perfil» para cambiar el nombre propio; registro de actividad. | `frontend/` (`/login`, Configuracion), `POST /api/panel/login`, `/api/users` |
 
 Prototipo de diseno UI/UX validado: [Prototipo en Figma](https://www.figma.com/proto/ay8UeV1wq2jKnHS90bKZz3/Recolecta-?node-id=25-5&t=aOT8hrXgXpSaUAUk-1).
 
@@ -275,6 +275,7 @@ python cluster_service.py -k 3
 | `POST` | `/api/password/change` | Cambiar la contrasena de la sesion (`{ current_password, new_password }`) | Requerida |
 | `POST` | `/api/panel/login` | Ingreso al panel municipal (solo administrador, gestor o inspector activos) | No |
 | `GET` | `/api/panel/me` | Usuario de la sesion del panel (rol y si debe cambiar la contrasena temporal) | Panel |
+| `PATCH` | `/api/panel/me` | «Mi perfil»: cambiar el nombre propio (`{ full_name }`) | Panel |
 | `POST` | `/api/password/forgot` | Envia por correo el enlace para crear una nueva contrasena (caduca en 30 min) | No |
 | `POST` | `/api/password/reset` | Guarda la nueva contrasena con el token del enlace | No |
 | `GET` | `/reset-password?token=` | Pagina web que abre el enlace del correo | No |
@@ -312,7 +313,7 @@ python cluster_service.py -k 3
 | `POST` `DELETE` | `/api/fleet/:id/driver-account` | Crear la cuenta del conductor (rol `driver`, devuelve una contrasena temporal una sola vez) o quitarle el acceso | Panel |
 | `POST` | `/api/fleet/:id/driver-account/reset` | Nueva contrasena temporal para el conductor | Panel |
 | `GET` `POST` | `/api/users` | Usuarios y roles: lista del equipo y conductores; invitar (`{ full_name, email, role }`, devuelve la contrasena temporal) | Panel (administrador) |
-| `PATCH` | `/api/users/:id` | Cambiar rol (`admin`, `manager`, `inspector`) o estado (`active`) | Panel (administrador) |
+| `PATCH` | `/api/users/:id` | Cambiar nombre, correo, rol (`admin`, `manager`, `inspector`) o estado (`active`); el nombre de un conductor se actualiza tambien en su camion | Panel (administrador) |
 | `POST` | `/api/users/:id/reset-password` | Nueva contrasena temporal | Panel (administrador) |
 | `GET` | `/api/activity` | Registro de actividad del panel (ingresos y cambios) | Panel (administrador) |
 

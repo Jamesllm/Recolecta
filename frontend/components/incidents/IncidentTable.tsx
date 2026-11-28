@@ -62,7 +62,7 @@ export const IncidentTable: React.FC<IncidentTableProps> = ({
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+    <div className="bg-white rounded-[20px] shadow-[0_8px_30px_rgba(15,23,42,0.06)] overflow-hidden">
       {/* Barra de selección (US-05): cuántos incidentes hay seleccionados y acciones sobre todos */}
       {selectedIds.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 px-6 py-3 bg-slate-900 text-white text-xs">

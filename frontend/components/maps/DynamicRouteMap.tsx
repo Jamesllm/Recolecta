@@ -10,7 +10,7 @@ const LeafletRouteMapComponent = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="w-full h-[620px] rounded-2xl bg-slate-100 border border-slate-200 animate-pulse flex flex-col items-center justify-center text-slate-400 gap-3">
+      <div className="w-full h-full min-h-[360px] rounded-2xl bg-slate-100 border border-slate-200 animate-pulse flex flex-col items-center justify-center text-slate-400 gap-3">
         <div className="w-12 h-12 rounded-full bg-slate-200 flex items-center justify-center animate-bounce">
           <Route className="w-6 h-6 text-slate-400" />
         </div>

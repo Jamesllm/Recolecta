@@ -22,13 +22,13 @@ export const ClusterCard: React.FC<ClusterCardProps> = ({ cluster, maxCount, isS
     <button
       onClick={() => onSelect(cluster)}
       className={cn(
-        'w-full text-left p-4 rounded-xl border transition-all cursor-pointer',
-        isSelected ? 'bg-emerald-50/70 border-emerald-300 shadow-sm ring-1 ring-emerald-200' : 'bg-white border-slate-200/80 hover:border-slate-300'
+        'w-full text-left p-3.5 rounded-2xl border transition-colors cursor-pointer',
+        isSelected ? 'bg-emerald-50 border-emerald-600' : 'bg-white border-slate-200 hover:bg-slate-50'
       )}
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="font-bold text-sm text-slate-900">Clúster {cluster.code}</span>
+          <span className="font-bold text-sm text-slate-900">Zona {cluster.code}</span>
           <span className={cn('text-[10px] font-bold px-2 py-0.5 rounded-md border', badge)}>{level}</span>
         </div>
         <ChevronRight className={cn('w-4 h-4', isSelected ? 'text-emerald-600' : 'text-slate-300')} />

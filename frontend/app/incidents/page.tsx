@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Header } from '@/components/layout/Header';
+import { Header, HeaderButton } from '@/components/layout/Header';
+import { NOTICE_ERROR, NOTICE_OK } from '@/lib/ui';
 import { downloadFile, limaDateTime, limaToday, toCsv } from '@/lib/csv';
 import { EMPTY_FILTERS, IncidentFilters, IncidentFilterValues } from '@/components/incidents/IncidentFilters';
 import { IncidentTable } from '@/components/incidents/IncidentTable';
 import { IncidentDetailDrawer } from '@/components/incidents/IncidentDetailDrawer';
 import { incidentService, Incident, IncidentStatus, errorMessage, STATUS_LABELS, URGENCY_LABELS, usersService } from '@/services/api';
-import { AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Download, RefreshCw } from 'lucide-react';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -127,37 +128,40 @@ export default function IncidentsPage() {
 
   return (
     <div className="flex flex-col min-h-screen">
-      <Header title="Gestión de Incidentes" subtitle="Búsqueda, filtros y revisión de los reportes ciudadanos antes de asignarlos a una ruta" />
-
-      <div className="py-6 space-y-6 w-full">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <h2 className="text-xl font-bold text-slate-900">Registro Central de Reportes</h2>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700 border border-rose-200">
-              <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+      <Header
+        title="Incidentes"
+        subtitle="Búsqueda, filtros y revisión de los reportes ciudadanos antes de asignarlos a una ruta"
+        actions={
+          <>
+            <span className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-full text-xs font-bold bg-rose-50 text-rose-800">
+              <span className="w-2 h-2 rounded-full bg-rose-500" aria-hidden="true" />
               {pendingCount} pendientes
             </span>
-          </div>
+            <HeaderButton onClick={loadData} disabled={isLoading} aria-label="Recargar" title="Recargar" className="!px-0 w-10 justify-center">
+              <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin text-emerald-700' : ''}`} />
+            </HeaderButton>
+            <HeaderButton
+              primary
+              onClick={handleExportCSV}
+              disabled={filteredIncidents.length === 0}
+              title={filteredIncidents.length === 0 ? 'No hay incidentes para exportar con los filtros aplicados' : `Descarga los ${filteredIncidents.length} incidentes de la lista en CSV`}
+            >
+              <Download className="w-4 h-4" /> Exportar CSV
+            </HeaderButton>
+          </>
+        }
+      />
 
-          <button
-            onClick={loadData}
-            disabled={isLoading}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-emerald-600' : ''}`} />
-            <span>Recargar</span>
-          </button>
-        </div>
-
+      <div className="py-4 space-y-4 w-full">
         {error && (
-          <div className="flex items-center gap-2 px-4 py-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-sm font-medium">
+          <div role="alert" className={NOTICE_ERROR}>
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
         {notice && (
-          <div className="flex items-center gap-2 px-4 py-3 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-sm font-medium">
+          <div role="status" className={NOTICE_OK}>
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span className="flex-1">{notice}</span>
             <button onClick={() => setNotice(null)} className="text-xs font-semibold underline cursor-pointer">Cerrar</button>
@@ -168,8 +172,6 @@ export default function IncidentsPage() {
           values={filters}
           onChange={setFilters}
           onResetFilters={() => setFilters(EMPTY_FILTERS)}
-          onExportCSV={handleExportCSV}
-          exportCount={filteredIncidents.length}
         />
 
         <IncidentTable

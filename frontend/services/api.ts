@@ -569,6 +569,11 @@ export const panelAuthService = {
     const response = await call(() => apiClient.get('/panel/me'));
     return response.data.data;
   },
+  /** «Mi perfil»: cambia el nombre de la cuenta de la sesión */
+  async updateMe(full_name: string): Promise<{ message: string; user: PanelUser }> {
+    const response = await call(() => apiClient.patch('/panel/me', { full_name }));
+    return { message: response.data.message, user: response.data.data };
+  },
   async changePassword(current_password: string, new_password: string): Promise<string> {
     const response = await call(() => apiClient.post('/password/change', { current_password, new_password }));
     return response.data.message;
@@ -609,7 +614,7 @@ export const usersService = {
     const response = await call(() => apiClient.post('/users', data));
     return { message: response.data.message, ...response.data.data };
   },
-  async update(id: number, patch: { role?: StaffRole; active?: boolean }): Promise<{ message: string; user: StaffUser }> {
+  async update(id: number, patch: { full_name?: string; email?: string; role?: StaffRole; active?: boolean }): Promise<{ message: string; user: StaffUser }> {
     const response = await call(() => apiClient.patch(`/users/${id}`, patch));
     return { message: response.data.message, user: response.data.data };
   },

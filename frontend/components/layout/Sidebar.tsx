@@ -3,7 +3,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Route, AlertTriangle, Truck, BarChart3, Settings, KeyRound, LogOut } from 'lucide-react';
+import { LayoutDashboard, Route, AlertTriangle, Truck, BarChart3, Settings, KeyRound, LogOut, UserRound } from 'lucide-react';
+import { ProfileForm } from '@/components/auth/ProfileForm';
 import { useSession } from '@/components/auth/SessionProvider';
 import { ChangePasswordForm } from '@/components/auth/ChangePasswordForm';
 import { SlideOver } from '@/components/layout/SlideOver';
@@ -33,9 +34,10 @@ export const Sidebar: React.FC = () => {
   const pathname = usePathname();
   const source = useDataSource();
   const live = source === 'api';
-  const { user, logout } = useSession();
+  const { user, logout, setUser } = useSession();
   const [menu, setMenu] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   // El menú de la cuenta se cierra al hacer clic fuera o con Escape
@@ -111,6 +113,14 @@ export const Sidebar: React.FC = () => {
               <button
                 type="button"
                 role="menuitem"
+                onClick={() => { setMenu(false); setProfileOpen(true); }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                <UserRound className="w-4 h-4" /> Mi perfil
+              </button>
+              <button
+                type="button"
+                role="menuitem"
                 onClick={() => { setMenu(false); setPasswordOpen(true); }}
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
@@ -129,6 +139,9 @@ export const Sidebar: React.FC = () => {
         </div>
       </div>
 
+      <SlideOver open={profileOpen} onClose={() => setProfileOpen(false)} title="Mi perfil" subtitle="Sus datos en el panel municipal">
+        {user && <ProfileForm user={user} onSaved={setUser} onCancel={() => setProfileOpen(false)} />}
+      </SlideOver>
       <SlideOver open={passwordOpen} onClose={() => setPasswordOpen(false)} title="Cambiar contraseña" subtitle={user?.email}>
         <ChangePasswordForm onDone={() => setPasswordOpen(false)} onCancel={() => setPasswordOpen(false)} />
       </SlideOver>

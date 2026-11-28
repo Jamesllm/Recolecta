@@ -46,6 +46,7 @@ router.post('/password/change', requireAuth, panelController.changePassword);
 // Ingreso al panel municipal con la cuenta institucional (A1, US-10)
 router.post('/panel/login', panelController.login);
 router.get('/panel/me', requirePanelSession, panelController.me);
+router.patch('/panel/me', requirePanel(), panelController.updateMe);
 
 // Avisos del vecino sobre sus reportes (US-06)
 router.get('/notifications', requireAuth, notificationController.getNotifications);

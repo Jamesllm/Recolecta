@@ -73,6 +73,25 @@ const me = async (req, res, next) => {
 };
 
 /**
+ * «Mi perfil»: la persona de la sesión cambia su nombre.
+ * Endpoint: PATCH /api/panel/me   Payload: { full_name }
+ */
+const updateMe = async (req, res, next) => {
+  try {
+    const fullName = String(req.body.full_name || '').trim();
+    if (fullName.length < 3) {
+      return res.status(400).json({ success: false, message: 'Revise su nombre.', errors: { full_name: 'Ingrese su nombre completo (mínimo 3 caracteres).' } });
+    }
+    const before = (await query('SELECT full_name FROM users WHERE id = $1', [req.user.id])).rows[0];
+    const user = (await query('UPDATE users SET full_name = $2 WHERE id = $1 RETURNING *', [req.user.id, fullName])).rows[0];
+    if (before.full_name !== fullName) await logActivity(req.user.id, 'profile_updated', `«${before.full_name}» → «${fullName}»`);
+    return res.status(200).json({ success: true, message: 'Datos guardados.', data: panelUser(user) });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
  * Cambio de contraseña de la cuenta de la sesión (panel y app).
  * Endpoint: POST /api/password/change   Payload: { current_password, new_password }
  */
@@ -206,8 +225,8 @@ const activeAdmins = async (exceptId) =>
   (await query("SELECT COUNT(*)::int n FROM users WHERE role = 'admin' AND active AND id <> $1", [exceptId])).rows[0].n;
 
 /**
- * Cambia el rol o el estado de una persona.
- * Endpoint: PATCH /api/users/:id   Payload: { role?, active? }
+ * Cambia los datos, el rol o el estado de una persona.
+ * Endpoint: PATCH /api/users/:id   Payload: { full_name?, email?, role?, active? }
  */
 const updateUser = async (req, res, next) => {
   try {
@@ -215,6 +234,16 @@ const updateUser = async (req, res, next) => {
     const user = await findStaff(id);
     if (!user) return res.status(404).json({ success: false, message: 'No se encontró a esa persona.' });
     const { role, active } = req.body;
+    const fullName = req.body.full_name !== undefined ? String(req.body.full_name).trim() : undefined;
+    const email = req.body.email !== undefined ? String(req.body.email).trim().toLowerCase() : undefined;
+    const errors = {};
+    if (fullName !== undefined && fullName.length < 3) errors.full_name = 'Ingrese el nombre completo (mínimo 3 caracteres).';
+    if (email !== undefined && !EMAIL_RE.test(email)) errors.email = 'Ingrese un correo válido.';
+    if (Object.keys(errors).length) return res.status(400).json({ success: false, message: 'Revise los datos de la persona.', errors });
+    if (email !== undefined && email !== user.email.toLowerCase()) {
+      const taken = await query('SELECT 1 FROM users WHERE LOWER(email) = $1 AND id <> $2', [email, id]);
+      if (taken.rowCount) return res.status(409).json({ success: false, message: 'Ese correo ya pertenece a otra cuenta.', errors: { email: 'Ese correo ya está en uso.' } });
+    }
 
     if (role !== undefined) {
       if (user.role === 'driver') return res.status(400).json({ success: false, message: 'El rol de los conductores no se cambia: su acceso se gestiona en «Flota de recogida».' });
@@ -229,9 +258,16 @@ const updateUser = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Debe quedar al menos un administrador activo.' });
     }
 
-    await query('UPDATE users SET role = COALESCE($2, role), active = COALESCE($3, active) WHERE id = $1', [id, role ?? null, active ?? null]);
+    await query(
+      'UPDATE users SET role = COALESCE($2, role), active = COALESCE($3, active), full_name = COALESCE($4, full_name), email = COALESCE($5, email) WHERE id = $1',
+      [id, role ?? null, active ?? null, fullName ?? null, email ?? null]
+    );
+    // El nombre del conductor también se muestra en su camión
+    if (fullName && user.role === 'driver') await query('UPDATE trucks SET driver_name = $2, updated_at = NOW() WHERE driver_user_id = $1', [id, fullName]);
     const after = await findStaff(id);
     const changes = [];
+    if (after.full_name !== user.full_name) changes.push(`nombre «${user.full_name}» → «${after.full_name}»`);
+    if (after.email !== user.email) changes.push(`correo ${user.email} → ${after.email}`);
     if (after.role !== user.role) changes.push(`rol ${ROLE_LABEL[user.role]} → ${ROLE_LABEL[after.role]}`);
     if (after.active !== user.active) changes.push(after.active ? 'acceso reactivado' : 'acceso desactivado');
     if (changes.length) await logActivity(req.user.id, 'user_updated', `${after.full_name}: ${changes.join(', ')}`);
@@ -261,6 +297,7 @@ const ACTION_LABEL = {
   login: 'Ingresó al panel',
   login_failed: 'Intento de ingreso fallido',
   password_changed: 'Cambió su contraseña',
+  profile_updated: 'Cambió su nombre',
   password_reset: 'Generó una contraseña temporal para',
   user_invited: 'Invitó a',
   user_updated: 'Actualizó a',
@@ -317,4 +354,4 @@ const recordActivity = async (req, res, next) => {
   }
 };
 
-module.exports = { login, me, changePassword, listUsers, inviteUser, updateUser, resetPassword, listActivity, recordActivity };
+module.exports = { login, me, updateMe, changePassword, listUsers, inviteUser, updateUser, resetPassword, listActivity, recordActivity };

@@ -76,10 +76,10 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({ cluster, route, onUpdate
   const totalS = driveMin != null ? driveMin + stops.length * MIN_PER_STOP * 60 : null;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs flex flex-col justify-between h-full gap-5">
-      <div className="space-y-4">
+    <div className="bg-white rounded-[20px] shadow-[0_8px_30px_rgba(15,23,42,0.06)] p-5 flex flex-col h-full min-h-0 gap-4">
+      <div className="flex flex-col gap-3 flex-1 min-h-0">
         <div>
-          <h3 className="font-bold text-slate-900 text-base">Recorrido del clúster {cluster.code}</h3>
+          <h3 className="font-bold text-slate-900 text-base">Recorrido de la zona {cluster.code}</h3>
           <p className="text-xs text-slate-500 mt-1">
             {route?.road === false ? 'Orden por cercanía en línea recta' : 'Orden y trazado por calles y avenidas (OSRM)'}
           </p>
@@ -97,7 +97,7 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({ cluster, route, onUpdate
           <Stat icon={<Truck className="w-3.5 h-3.5 text-slate-600" />} label="Carga estimada" value={route ? formatTons(load) : '…'} />
         </div>
 
-        <ol className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
+        <ol className="space-y-2 flex-1 min-h-[120px] overflow-y-auto pr-1">
           {stops.map((s, idx) => (
             <li key={s.id} className="flex items-start gap-3 p-2.5 rounded-xl border border-slate-100 bg-slate-50/60 text-xs">
               <span className={`w-6 h-6 shrink-0 rounded-full text-white font-bold flex items-center justify-center ${s.status === 'assigned' ? 'bg-amber-500' : 'bg-emerald-600'}`}>{idx + 1}</span>
