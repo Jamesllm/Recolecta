@@ -41,7 +41,7 @@ const PASSWORD_RE = /^(?=.*[A-Za-zÁÉÍÓÚáéíóúÑñ])(?=.*\d).{8,}$/;
 
 // Usuario con el nombre de su distrito, provincia y departamento
 const SELECT_USER = `
-  SELECT u.id, u.full_name, u.email, u.password_hash, u.role, u.created_at, u.ubigeo,
+  SELECT u.id, u.full_name, u.email, u.password_hash, u.role, u.active, u.must_change_password, u.created_at, u.ubigeo,
          d.nombre AS distrito, p.nombre AS provincia, de.nombre AS departamento
   FROM users u
   JOIN distritos d ON d.ubigeo = u.ubigeo
@@ -53,6 +53,7 @@ const publicUser = (u) => ({
   full_name: u.full_name,
   email: u.email,
   role: u.role,
+  must_change_password: !!u.must_change_password,
   ubigeo: { code: u.ubigeo, distrito: u.distrito, provincia: u.provincia, departamento: u.departamento },
   created_at: u.created_at,
 });
@@ -125,6 +126,10 @@ const login = async (req, res, next) => {
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
       return res.status(401).json({ success: false, message: 'Correo o contraseña incorrectos.' });
     }
+    if (user.active === false) {
+      return res.status(403).json({ success: false, message: 'Su cuenta está desactivada. Comuníquese con la municipalidad.' });
+    }
+    await query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [user.id]);
     // Los reportes de invitado del teléfono pasan al vecino; el teléfono de un conductor no se los queda
     if (user.role === 'citizen') await claimGuestReports(user.id, req);
 

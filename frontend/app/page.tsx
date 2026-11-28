@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { DynamicHomeMap, MapFocus } from '@/components/maps/DynamicHomeMap';
 import { RouteCard } from '@/components/dashboard/RouteCard';
 import { useLiveTrucks } from '@/lib/useLiveTrucks';
@@ -21,7 +22,9 @@ import {
   formatTons,
   incidentService,
 } from '@/services/api';
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Minimize2, MonitorPlay, RefreshCw, Search, Sparkles } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, FileText, Minimize2, MonitorPlay, RefreshCw, Search, Sparkles } from 'lucide-react';
+import { useSession } from '@/components/auth/SessionProvider';
+import { can } from '@/lib/session';
 
 const K_OPTIONS: Array<number | 'auto'> = ['auto', 2, 3, 4, 5, 6, 7, 8];
 const PRIORITY_TONE = { Alta: 'bg-rose-100 text-rose-800', Media: 'bg-amber-100 text-amber-800', Baja: 'bg-emerald-100 text-emerald-800' } as const;
@@ -36,6 +39,7 @@ const timeAgo = (iso: string) => {
 
 /** Panel general «Mapa primero»: el mapa ocupa la pantalla y las herramientas flotan encima */
 export default function DashboardPage() {
+  const canEdit = can(useSession().user, 'edit');
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [clusters, setClusters] = useState<Cluster[]>([]);
   const [summary, setSummary] = useState<DaySummary | null>(null);
@@ -273,6 +277,13 @@ export default function DashboardPage() {
           >
             <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin text-emerald-700' : ''}`} />
           </button>
+          <Link
+            href="/resumen"
+            title="Resumen operativo del día para el equipo de limpieza y logística (PDF o CSV)"
+            className="pointer-events-auto h-11 px-4 rounded-full bg-white hover:bg-slate-50 text-slate-800 text-sm font-semibold flex items-center gap-2 shadow-[0_8px_30px_rgba(15,23,42,0.10)]"
+          >
+            <FileText className="w-4 h-4" aria-hidden="true" /> Exportar resumen
+          </Link>
           <button
             type="button"
             onClick={enterKiosk}
@@ -324,6 +335,7 @@ export default function DashboardPage() {
               </button>
             </div>
             <div className="ml-auto flex flex-wrap items-center gap-2">
+              {canEdit && (<>
               <label className="flex items-center gap-2 text-xs text-slate-600">
                 Zonas (K)
                 <select value={k} onChange={(e) => setK(e.target.value === 'auto' ? 'auto' : Number(e.target.value))} className="h-10 px-2 border border-slate-200 rounded-full bg-white text-sm font-semibold text-slate-800">
@@ -340,6 +352,7 @@ export default function DashboardPage() {
                 <Sparkles className="w-4 h-4" aria-hidden="true" />
                 {isRunning ? 'Agrupando…' : 'Optimizar rutas con IA'}
               </button>
+              </>)}
               <button type="button" onClick={() => setSheetOpen((v) => !v)} aria-label={sheetOpen ? 'Contraer la hoja' : 'Expandir la hoja'} className="w-10 h-10 rounded-full border border-slate-200 flex items-center justify-center text-slate-600 cursor-pointer">
                 {sheetOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
               </button>

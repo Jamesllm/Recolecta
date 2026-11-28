@@ -106,7 +106,7 @@ Periodo de ejecucion: **10 al 17 de octubre de 2026**.
 
 El registro e inicio de sesion del ciudadano (`US-01`) paso al Sprint 2 en la replanificacion del 13 de octubre de 2026; la app ya lo incluye, pero no es requisito para reportar.
 
-### Sprint 2 (en curso)
+### Sprint 2 (cerrado: 42 SP)
 
 Criterios de aceptacion y estado de cada uno: [docs/sprint-2/criterios-aceptacion.md](docs/sprint-2/criterios-aceptacion.md).
 
@@ -127,6 +127,15 @@ Criterios de aceptacion y estado de cada uno: [docs/sprint-2/criterios-aceptacio
 | `US-14` **Acceso del Conductor** | El gestor crea la cuenta del conductor (rol `driver`) con contrasena temporal y la enlaza al camion. | `frontend/` (Flota), `POST /api/fleet/:id/driver-account` |
 | `US-15` **Mi Ruta y GPS** | Pantalla «Mi ruta» del conductor: paradas en orden, «Iniciar ruta» y envio de la ubicacion cada 5 s. | `mobile/` (`driver.tsx`), `POST /api/driver/position` |
 | `US-16` **Paradas y Fin de Ruta** | «Recogido» en cada parada (resuelve el reporte y avisa al vecino) y «Terminar ruta». | `mobile/`, `POST /api/driver/stops/:id/collect` |
+
+### Sprint 3 (en curso)
+
+| Historia de Usuario | Descripcion Funcional | Capa de Implementacion |
+|:---|:---|:---|
+| `US-07` **Exportar CSV y Resumen del Dia** | «Exportar CSV» en Incidentes (ID, fecha y hora, direccion, coordenadas, categoria, urgencia, estado, zona) con los filtros aplicados; «Exportar resumen» en el Panel general: resumen operativo del dia imprimible o en PDF y en CSV. | `frontend/` (`/incidents`, `/resumen`), `GET /api/incidents/daily-report` |
+| `US-08` **Historial de mis Reportes** | Totales de enviados, resueltos y en proceso; filtros por estado con su cantidad; detalle con linea de seguimiento. | `mobile/` (Mis reportes), `GET /api/reports/mine` |
+| `US-09` **Indicadores del Servicio** | Indicadores por periodo con variacion, reportes por categoria (%), ranking de zonas con espera media, cumplimiento frente a la meta (80 %) y «Descargar informe» en CSV. | `frontend/` (`/analytics`), `GET /api/analytics` |
+| `US-10` **Ingreso al Panel, Usuarios y Roles** | «Ingresa al panel» con cuenta institucional; roles administrador, gestor e inspector; invitar usuario con contrasena temporal (se cambia al primer ingreso); cambiar rol y desactivar acceso; registro de actividad. | `frontend/` (`/login`, Configuracion), `POST /api/panel/login`, `/api/users` |
 
 Prototipo de diseno UI/UX validado: [Prototipo en Figma](https://www.figma.com/proto/ay8UeV1wq2jKnHS90bKZz3/Recolecta-?node-id=25-5&t=aOT8hrXgXpSaUAUk-1).
 
@@ -157,6 +166,7 @@ docker compose up --build
 - Para abrir el panel o la app desde un teléfono de la misma red, poner en `.env` `PUBLIC_HOST=` con la IP de la PC y reconstruir con `docker compose up --build`.
 - La app nativa (Expo Go en el teléfono) se sigue levantando con `npx expo start` en `mobile/`, con `EXPO_PUBLIC_API_URL=http://<IP de la PC>:4000/api`; la API del contenedor la atiende.
 - Antes de levantar los contenedores, detener los servidores de desarrollo que usen los puertos 3000, 4000 u 8081.
+- **Primer administrador del panel** (el panel pide iniciar sesion): `docker compose exec api npm run admin:create -- --email admin@muni.gob.pe --name "Nombre Apellido"`. Muestra una contrasena temporal; al ingresar, el panel pide cambiarla. Los demas usuarios se invitan desde Configuracion › Usuarios y roles.
 - `docker compose down` los detiene; `docker compose down -v` además borra las fotos guardadas en local (los datos siguen en Neon).
 
 ---
@@ -262,6 +272,9 @@ python cluster_service.py -k 3
 | `POST` | `/api/register` | Registro de nuevo ciudadano con ubigeo | No |
 | `POST` | `/api/login` | Autenticacion de usuario y emision de token JWT | No |
 | `GET` | `/api/me` | Informacion del usuario autenticado | Requerida |
+| `POST` | `/api/password/change` | Cambiar la contrasena de la sesion (`{ current_password, new_password }`) | Requerida |
+| `POST` | `/api/panel/login` | Ingreso al panel municipal (solo administrador, gestor o inspector activos) | No |
+| `GET` | `/api/panel/me` | Usuario de la sesion del panel (rol y si debe cambiar la contrasena temporal) | Panel |
 | `POST` | `/api/password/forgot` | Envia por correo el enlace para crear una nueva contrasena (caduca en 30 min) | No |
 | `POST` | `/api/password/reset` | Guarda la nueva contrasena con el token del enlace | No |
 | `GET` | `/reset-password?token=` | Pagina web que abre el enlace del correo | No |
@@ -278,25 +291,30 @@ python cluster_service.py -k 3
 | `GET` | `/api/reports/mine` | Reportes de la cuenta y de los enviados como invitado desde el telefono | Cuenta o invitado |
 | `GET` | `/api/reports/:id` | Detalle estructurado de un incidente individual | Cuenta o invitado |
 | `POST` | `/api/reports/:id/confirm` | Confirmacion «Sigue ahi» de otro vecino | Cuenta o invitado |
-| `GET` | `/api/incidents` | Listado consolidado para el panel municipal con filtros | No (inicio de sesion del panel: US-10) |
-| `GET` | `/api/incidents/summary` | Indicadores del dia del panel general | No (inicio de sesion del panel: US-10) |
-| `PATCH` | `/api/incidents/:id/status` | Transicion de estado (`pending`, `assigned`, `resolved` o `rejected` con `reason`); registra el historial y avisa al vecino | No (inicio de sesion del panel: US-10) |
-| `PATCH` | `/api/incidents/status` | Cambio de estado de varios incidentes seleccionados (`{ ids, status }`) | No (inicio de sesion del panel: US-10) |
+| `GET` | `/api/incidents` | Listado consolidado para el panel municipal con filtros | Panel |
+| `GET` | `/api/incidents/summary` | Indicadores del dia del panel general | Panel |
+| `PATCH` | `/api/incidents/:id/status` | Transicion de estado (`pending`, `assigned`, `resolved` o `rejected` con `reason`); registra el historial y avisa al vecino | Panel |
+| `GET` | `/api/incidents/daily-report?date=AAAA-MM-DD` | Resumen operativo del dia (US-07) | Panel |
+| `PATCH` | `/api/incidents/status` | Cambio de estado de varios incidentes seleccionados (`{ ids, status }`) | Panel |
 
 ### Panel: Rutas, Analisis, Flota y Configuracion
 
-Trabajo adelantado del Sprint 3 (detalle en [docs/sprint-2/criterios-aceptacion.md](docs/sprint-2/criterios-aceptacion.md)). La ruta por calles usa OSRM sobre OpenStreetMap; `OSRM_URL` en `backend/.env` permite usar un servidor propio.
+**Panel**: token del panel (`POST /api/panel/login`). Todos los roles consultan; el administrador y el gestor modifican la flota, la configuracion y ejecutan la IA; el inspector cambia el estado de los incidentes; solo el administrador gestiona usuarios. El rol y el estado se leen en cada peticion, asi que un cambio de rol o una cuenta desactivada tienen efecto de inmediato. La ruta por calles usa OSRM sobre OpenStreetMap; `OSRM_URL` en `backend/.env` permite usar un servidor propio.
 
 | Metodo | Endpoint | Descripcion | Autenticacion |
 |:---|:---|:---|:---:|
-| `GET` | `/api/clusters/:id/route` | Ruta por calles (OSRM) de las paradas pendientes o en ruta del cluster | No (inicio de sesion del panel: US-10) |
-| `GET` | `/api/analytics?days=7\|30\|90` | Indicadores del servicio, serie, categorias, estados y ranking de zonas (US-09) | No (inicio de sesion del panel: US-10) |
-| `GET` `POST` | `/api/fleet` | Camiones de la flota y registro de uno nuevo | No (inicio de sesion del panel: US-10) |
-| `GET` | `/api/fleet/live` | Camiones en ruta en vivo: posicion (GPS del conductor o simulada), salida, tramo recorrido y por recorrer, proxima parada y hora estimada | No (inicio de sesion del panel: US-10) |
-| `PATCH` `DELETE` | `/api/fleet/:id` | Editar estado, conductor o capacidad; eliminar | No (inicio de sesion del panel: US-10) |
-| `POST` | `/api/fleet/:id/assign` `/api/fleet/:id/release` | Asignar el camion a la ruta de un cluster (pasa sus reportes a «En ruta») o liberarlo | No (inicio de sesion del panel: US-10) |
-| `POST` `DELETE` | `/api/fleet/:id/driver-account` | Crear la cuenta del conductor (rol `driver`, devuelve una contrasena temporal una sola vez) o quitarle el acceso | No (inicio de sesion del panel: US-10) |
-| `POST` | `/api/fleet/:id/driver-account/reset` | Nueva contrasena temporal para el conductor | No (inicio de sesion del panel: US-10) |
+| `GET` | `/api/clusters/:id/route` | Ruta por calles (OSRM) de las paradas pendientes o en ruta del cluster | Panel |
+| `GET` | `/api/analytics?days=7\|30\|90` | Indicadores del servicio, serie, categorias, estados y ranking de zonas (US-09) | Panel |
+| `GET` `POST` | `/api/fleet` | Camiones de la flota y registro de uno nuevo | Panel |
+| `GET` | `/api/fleet/live` | Camiones en ruta en vivo: posicion (GPS del conductor o simulada), salida, tramo recorrido y por recorrer, proxima parada y hora estimada | Panel |
+| `PATCH` `DELETE` | `/api/fleet/:id` | Editar estado, conductor o capacidad; eliminar | Panel |
+| `POST` | `/api/fleet/:id/assign` `/api/fleet/:id/release` | Asignar el camion a la ruta de un cluster (pasa sus reportes a «En ruta») o liberarlo | Panel |
+| `POST` `DELETE` | `/api/fleet/:id/driver-account` | Crear la cuenta del conductor (rol `driver`, devuelve una contrasena temporal una sola vez) o quitarle el acceso | Panel |
+| `POST` | `/api/fleet/:id/driver-account/reset` | Nueva contrasena temporal para el conductor | Panel |
+| `GET` `POST` | `/api/users` | Usuarios y roles: lista del equipo y conductores; invitar (`{ full_name, email, role }`, devuelve la contrasena temporal) | Panel (administrador) |
+| `PATCH` | `/api/users/:id` | Cambiar rol (`admin`, `manager`, `inspector`) o estado (`active`) | Panel (administrador) |
+| `POST` | `/api/users/:id/reset-password` | Nueva contrasena temporal | Panel (administrador) |
+| `GET` | `/api/activity` | Registro de actividad del panel (ingresos y cambios) | Panel (administrador) |
 
 ### App movil: perfil del conductor («Mi ruta»)
 
@@ -309,8 +327,8 @@ El gestor da acceso al conductor desde Flota; con esa cuenta la app abre «Mi ru
 | `POST` | `/api/driver/position` | Ubicacion del telefono `{ latitude, longitude, accuracy?, speed?, heading? }`; avanza el recorrido si esta a menos de 80 m de la ruta | Si, rol `driver` |
 | `POST` | `/api/driver/stops/:incidentId/collect` | Parada recogida: el reporte pasa a «Resuelto» y el vecino recibe el aviso | Si, rol `driver` |
 | `POST` | `/api/driver/finish` | Termina la ruta; el camion queda disponible | Si, rol `driver` |
-| `GET` `PATCH` | `/api/settings` | Parametros de K-Means, reglas de correo y base de la flota | No (inicio de sesion del panel: US-10) |
-| `GET` | `/api/users/summary` | Equipo municipal y resumen de vecinos registrados (sin correos) | No (inicio de sesion del panel: US-10) |
+| `GET` `PATCH` | `/api/settings` | Parametros de K-Means, reglas de correo y base de la flota | Panel |
+| `GET` | `/api/users/summary` | Equipo municipal y resumen de vecinos registrados (sin correos) | Panel |
 
 ### Avisos del Vecino
 
@@ -325,8 +343,8 @@ El gestor da acceso al conductor desde Flota; con esa cuenta la app abre «Mi ru
 
 | Metodo | Endpoint | Descripcion | Autenticacion |
 |:---|:---|:---|:---:|
-| `GET` | `/api/clusters` | Obtencion de agrupaciones espaciales calculadas | No (inicio de sesion del panel: US-10) |
-| `POST` | `/api/clusters/run` | Disparo bajo demanda del clustering K-Means | No (inicio de sesion del panel: US-10) |
+| `GET` | `/api/clusters` | Obtencion de agrupaciones espaciales calculadas | Panel |
+| `POST` | `/api/clusters/run` | Disparo bajo demanda del clustering K-Means | Panel |
 
 ---
 

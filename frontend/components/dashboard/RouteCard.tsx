@@ -17,6 +17,8 @@ import {
   incidentService,
 } from '@/services/api';
 import { AlertCircle, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { useSession } from '@/components/auth/SessionProvider';
+import { can } from '@/lib/session';
 
 interface RouteCardProps {
   cluster: Cluster;
@@ -29,6 +31,7 @@ const MIN_PER_STOP = 3;
 
 /** Tarjeta flotante «Ruta sugerida por la IA» del panel general */
 export const RouteCard: React.FC<RouteCardProps> = ({ cluster, route, liveTruck, onAssigned }) => {
+  const canAssignTruck = can(useSession().user, 'edit');
   const stops = route?.stops ?? [];
   const pending = stops.filter((s) => s.status === 'pending');
   const load = stops.reduce((sum, s) => sum + s.estimated_tons, 0);
@@ -139,6 +142,7 @@ export const RouteCard: React.FC<RouteCardProps> = ({ cluster, route, liveTruck,
         Camión
         <select
           value={truckId}
+          disabled={!canAssignTruck}
           onChange={(e) => setTruckId(e.target.value ? Number(e.target.value) : '')}
           className="h-11 border border-slate-200 rounded-xl px-3 text-sm font-medium text-slate-800 bg-white"
         >
@@ -150,7 +154,8 @@ export const RouteCard: React.FC<RouteCardProps> = ({ cluster, route, liveTruck,
           ))}
         </select>
       </label>
-      {trucks.length === 0 && (
+      {!canAssignTruck && <p className="text-[11px] text-slate-500 -mt-2">Su rol (inspector) marca los reportes «En ruta»; la asignación de camiones es del gestor.</p>}
+      {canAssignTruck && trucks.length === 0 && (
         <p className="text-[11px] text-slate-500 -mt-2">No hay camiones disponibles: regístrelos en <Link href="/fleet" className="font-semibold text-emerald-700">Flota</Link>.</p>
       )}
 

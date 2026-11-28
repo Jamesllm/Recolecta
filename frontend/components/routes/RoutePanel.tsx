@@ -14,6 +14,8 @@ import {
   incidentService,
 } from '@/services/api';
 import { CheckCircle2, AlertCircle, Navigation, ListOrdered, Truck, Clock } from 'lucide-react';
+import { useSession } from '@/components/auth/SessionProvider';
+import { can } from '@/lib/session';
 
 interface RoutePanelProps {
   cluster: Cluster;
@@ -25,6 +27,7 @@ const MIN_PER_STOP = 3; // tiempo estimado de carga en cada parada
 const formatKm = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
 
 export const RoutePanel: React.FC<RoutePanelProps> = ({ cluster, route, onUpdated }) => {
+  const canAssignTruck = can(useSession().user, 'edit');
   const stops = route?.stops ?? [];
   const pending = stops.filter((s) => s.status === 'pending');
   const load = stops.reduce((sum, s) => sum + s.estimated_tons, 0);
@@ -126,6 +129,7 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({ cluster, route, onUpdate
           <span>Camión</span>
           <select
             value={truckId}
+            disabled={!canAssignTruck}
             onChange={(e) => setTruckId(e.target.value ? Number(e.target.value) : '')}
             className="flex-1 max-w-[200px] px-2 py-1.5 border border-slate-200 rounded-lg bg-white text-slate-800 font-semibold"
           >
@@ -137,7 +141,8 @@ export const RoutePanel: React.FC<RoutePanelProps> = ({ cluster, route, onUpdate
             ))}
           </select>
         </label>
-        {trucks.length === 0 && (
+        {!canAssignTruck && <p className="text-[11px] text-slate-400">Su rol (inspector) marca los reportes «En ruta»; la asignación de camiones es del gestor.</p>}
+        {canAssignTruck && trucks.length === 0 && (
           <p className="text-[11px] text-slate-400">
             No hay camiones disponibles. Regístrelos en <Link href="/fleet" className="text-emerald-700 font-semibold">Flota de recogida</Link>.
           </p>

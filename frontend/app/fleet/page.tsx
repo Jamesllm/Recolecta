@@ -23,6 +23,8 @@ import {
   settingsService,
 } from '@/services/api';
 import { AlertCircle, CheckCircle2, Copy, KeyRound, MapPin, Plus, RefreshCw, Satellite, Smartphone, Trash2, Truck as TruckIcon, Wrench } from 'lucide-react';
+import { useSession } from '@/components/auth/SessionProvider';
+import { can } from '@/lib/session';
 
 const FleetMap = dynamic(() => import('@/components/maps/LeafletFleetMap'), {
   ssr: false,
@@ -38,6 +40,7 @@ const STATUS_TONE: Record<Truck['status'], string> = {
 const EMPTY = { plate: '', driver_name: '', capacity_tons: '' };
 
 export default function FleetPage() {
+  const canEdit = can(useSession().user, 'edit');
   const [trucks, setTrucks] = useState<Truck[]>([]);
   const [summary, setSummary] = useState<FleetSummary | null>(null);
   const [clusters, setClusters] = useState<Cluster[]>([]);
@@ -171,9 +174,11 @@ export default function FleetPage() {
             <HeaderButton onClick={load} disabled={isLoading}>
               <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} /> Recargar
             </HeaderButton>
-            <HeaderButton primary onClick={() => { setErrors({}); setFormOpen(true); }}>
-              <Plus className="w-4 h-4" /> Registrar camión
-            </HeaderButton>
+            {canEdit && (
+              <HeaderButton primary onClick={() => { setErrors({}); setFormOpen(true); }}>
+                <Plus className="w-4 h-4" /> Registrar camión
+              </HeaderButton>
+            )}
           </>
         }
       />
@@ -200,8 +205,8 @@ export default function FleetPage() {
         {!base && (
           <p className="flex items-center gap-2 text-sm text-amber-900 bg-amber-50 rounded-2xl px-4 py-3">
             <MapPin className="w-4 h-4 shrink-0" />
-            Aún no hay base de la flota: los camiones salen de la primera parada de su ruta. Defínala en
-            <Link href="/settings" className="font-semibold">Configuración</Link>.
+            Aún no hay base de la flota: los camiones salen de la primera parada de su ruta.
+            {canEdit && <>Defínala en <Link href="/settings" className="font-semibold">Configuración</Link>.</>}
           </p>
         )}
 
@@ -270,7 +275,7 @@ export default function FleetPage() {
             <div className="p-10 text-center space-y-3">
               <TruckIcon className="w-8 h-8 text-slate-300 mx-auto" />
               <p className="font-semibold text-slate-800">{isLoading ? 'Cargando…' : 'Aún no hay camiones registrados'}</p>
-              {!isLoading && <HeaderButton primary className="mx-auto" onClick={() => setFormOpen(true)}><Plus className="w-4 h-4" /> Registrar camión</HeaderButton>}
+              {!isLoading && canEdit && <HeaderButton primary className="mx-auto" onClick={() => setFormOpen(true)}><Plus className="w-4 h-4" /> Registrar camión</HeaderButton>}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -291,7 +296,9 @@ export default function FleetPage() {
                       <td className="py-3.5 pl-6 pr-3 font-display font-bold text-slate-900 whitespace-nowrap">{t.plate}</td>
                       <td className="py-3.5 px-3">
                         <span className="block">{t.driver_name ?? <span className="text-slate-400">Sin asignar</span>}</span>
-                        {t.driver_account ? (
+                        {!canEdit ? (
+                          t.driver_account && <span className="flex items-center gap-1 mt-1 text-xs text-emerald-800 font-semibold"><Smartphone className="w-3.5 h-3.5" aria-hidden="true" /> {t.driver_account.email}</span>
+                        ) : t.driver_account ? (
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-xs">
                             <span className="inline-flex items-center gap-1 text-emerald-800 font-semibold" title="Entra a la app con esta cuenta y ve «Mi ruta»">
                               <Smartphone className="w-3.5 h-3.5" aria-hidden="true" /> {t.driver_account.email}
@@ -333,6 +340,7 @@ export default function FleetPage() {
                         {t.cluster_code && <p className="text-xs text-slate-500">Carga pendiente ≈ {formatTons(t.load_tons)} ({t.capacity_used_pct} %)</p>}
                       </td>
                       <td className="py-3.5 pr-6 pl-3">
+                        {canEdit ? (
                         <div className="flex items-center justify-end gap-1.5">
                           {t.status === 'available' && freeClusters.length > 0 && (
                             <select
@@ -362,6 +370,7 @@ export default function FleetPage() {
                             <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
+                        ) : <p className="text-right text-xs text-slate-400">Solo consulta</p>}
                       </td>
                     </tr>
                   ))}

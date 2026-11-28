@@ -209,3 +209,23 @@ ALTER TABLE trucks ADD COLUMN IF NOT EXISTS trip JSONB;
 ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'driver';
 ALTER TABLE trucks ADD COLUMN IF NOT EXISTS driver_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_trucks_driver_user ON trucks (driver_user_id) WHERE driver_user_id IS NOT NULL;
+
+-- Acceso al panel municipal (US-10): roles del equipo, cuentas activas o desactivadas y registro de actividad.
+--   admin: todo, incluida «Usuarios y roles» · manager (gestor): todo menos usuarios
+--   inspector: consulta y cambia el estado de los incidentes · driver: solo «Mi ruta» en la app
+ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'admin';
+ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'inspector';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS invited_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+
+-- «Toda la actividad queda registrada»: ingresos al panel y cambios hechos por el equipo municipal
+CREATE TABLE IF NOT EXISTS panel_activity (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    action VARCHAR(40) NOT NULL,
+    detail TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_panel_activity_created ON panel_activity (created_at DESC);

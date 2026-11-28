@@ -5,7 +5,10 @@ import dynamic from 'next/dynamic';
 import { Header } from '@/components/layout/Header';
 import { FleetBase, PanelSettings, UsersSummary, errorMessage, settingsService } from '@/services/api';
 import { formatDate } from '@/lib/utils';
-import { AlertCircle, BrainCircuit, CheckCircle2, Mail, MapPin, Users } from 'lucide-react';
+import { AlertCircle, BrainCircuit, CheckCircle2, Lock, Mail, MapPin, Users } from 'lucide-react';
+import { UsersRoles } from '@/components/settings/UsersRoles';
+import { useSession } from '@/components/auth/SessionProvider';
+import { can } from '@/lib/session';
 
 const BasePicker = dynamic(() => import('@/components/maps/LeafletBasePicker'), {
   ssr: false,
@@ -13,6 +16,24 @@ const BasePicker = dynamic(() => import('@/components/maps/LeafletBasePicker'), 
 });
 
 export default function SettingsPage() {
+  const { user } = useSession();
+  if (!can(user, 'edit')) {
+    return (
+      <div className="flex flex-col min-h-screen">
+        <Header title="Configuración" subtitle="Parámetros de optimización con IA, reglas de automatización y usuarios" />
+        <div className="py-6 max-w-[640px]">
+          <p className="flex items-start gap-3 bg-white rounded-[20px] shadow-[0_8px_30px_rgba(15,23,42,0.06)] p-6 text-sm text-slate-600">
+            <Lock className="w-5 h-5 text-slate-400 shrink-0" />
+            Su rol ({user?.role_label}) no tiene acceso a la configuración del panel. Pida al administrador que cambie su rol si lo necesita.
+          </p>
+        </div>
+      </div>
+    );
+  }
+  return <SettingsContent isAdmin={can(user, 'users')} />;
+}
+
+function SettingsContent({ isAdmin }: { isAdmin: boolean }) {
   const [settings, setSettings] = useState<PanelSettings | null>(null);
   const [emailEnabled, setEmailEnabled] = useState(false);
   const [users, setUsers] = useState<UsersSummary | null>(null);
@@ -162,25 +183,19 @@ export default function SettingsPage() {
           </section>
         )}
 
-        {/* Usuarios */}
+        {/* Usuarios y roles del equipo municipal (US-10): solo el administrador */}
+        {isAdmin ? (
+          <UsersRoles />
+        ) : (
+          <p className="flex items-center gap-2 bg-white rounded-[20px] shadow-[0_8px_30px_rgba(15,23,42,0.06)] px-6 py-4 text-sm text-slate-600">
+            <Lock className="w-4 h-4 text-slate-400" /> La gestión de usuarios y roles del panel es exclusiva del administrador.
+          </p>
+        )}
+
+        {/* Vecinos registrados en la app */}
         {users && (
           <section className="bg-white rounded-[20px] shadow-[0_8px_30px_rgba(15,23,42,0.06)] p-6 space-y-5">
-            <h3 className="font-bold text-slate-900 flex items-center gap-2"><Users className="w-4 h-4 text-emerald-600" /> Usuarios y roles</h3>
-
-            <div>
-              <p className="text-xs font-semibold text-slate-700 mb-2">Equipo municipal (acceso al panel)</p>
-              {users.team.length === 0 ? (
-                <p className="text-xs text-slate-500 bg-slate-50 border border-slate-100 rounded-xl px-4 py-3">
-                  Aún no hay cuentas del equipo municipal. El inicio de sesión del panel, los roles (administrador, inspector, conductor) y la invitación de usuarios corresponden a la US-10 (Sprint 3).
-                </p>
-              ) : (
-                <ul className="divide-y divide-slate-100 text-xs">
-                  {users.team.map((u) => (
-                    <li key={u.id} className="py-2 flex justify-between"><span className="font-semibold text-slate-800">{u.full_name}</span><span className="text-slate-500">{u.email}</span></li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <h3 className="font-bold text-slate-900 flex items-center gap-2"><Users className="w-4 h-4 text-emerald-600" /> Vecinos de la app</h3>
 
             <div className="grid grid-cols-3 gap-3">
               <Tile label="Vecinos registrados" value={users.citizens.total} />

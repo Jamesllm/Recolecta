@@ -27,12 +27,14 @@ interface IncidentFiltersProps {
   onChange: (values: IncidentFilterValues) => void;
   onResetFilters: () => void;
   onExportCSV: () => void;
+  /** Incidentes que se exportarán (los que cumplen los filtros) */
+  exportCount: number;
 }
 
 const SELECT =
   'w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all cursor-pointer';
 
-export const IncidentFilters: React.FC<IncidentFiltersProps> = ({ values, onChange, onResetFilters, onExportCSV }) => {
+export const IncidentFilters: React.FC<IncidentFiltersProps> = ({ values, onChange, onResetFilters, onExportCSV, exportCount }) => {
   const set = (key: keyof IncidentFilterValues) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     onChange({ ...values, [key]: e.target.value });
   const active = JSON.stringify(values) !== JSON.stringify(EMPTY_FILTERS);
@@ -98,11 +100,14 @@ export const IncidentFilters: React.FC<IncidentFiltersProps> = ({ values, onChan
             <span>Limpiar filtros</span>
           </button>
           <button
+            type="button"
             onClick={onExportCSV}
-            title="Exportar CSV"
-            className="p-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs transition-colors shadow-2xs cursor-pointer"
+            disabled={exportCount === 0}
+            title={exportCount === 0 ? 'No hay incidentes para exportar con los filtros aplicados' : `Descarga los ${exportCount} incidentes de la lista en CSV`}
+            className="px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5 text-slate-500" />
+            <span>Exportar CSV</span>
           </button>
         </div>
       </div>

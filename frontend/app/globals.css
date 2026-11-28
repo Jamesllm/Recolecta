@@ -134,3 +134,13 @@ body[data-kiosk] .app-rail { display: none; }
   padding: 3px 9px;
 }
 .zone-label::before { display: none; }
+
+/* Impresión del resumen operativo del día (US-07): solo la hoja, sin el riel ni los botones */
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body { background: #ffffff !important; }
+  .app-rail, .no-print { display: none !important; }
+  .app-content { padding: 0 !important; }
+  .print-sheet { box-shadow: none !important; border-radius: 0 !important; padding: 0 !important; max-width: none !important; }
+  .break-inside-avoid { break-inside: avoid; }
+}

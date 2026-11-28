@@ -9,6 +9,7 @@ const { sumTons, tonsOf } = require('../services/incidentRules');
 const PERIODS = [7, 30, 90];
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SLA_HOURS = 48; // cumplimiento: reportes atendidos en 48 horas o menos
+const COMPLIANCE_TARGET = Number(process.env.COMPLIANCE_TARGET) || 80; // meta del servicio: % atendidos dentro del plazo
 const CATEGORIES = ['Orgánico', 'Inorgánico', 'Escombros', 'Peligroso'];
 
 // Fecha en Lima (AAAA-MM-DD) para agrupar por día
@@ -90,7 +91,9 @@ const getAnalytics = async (req, res, next) => {
              COUNT(i.id)::int AS open_count,
              COALESCE(json_agg(json_build_object('category', i.category, 'estimated_size', i.estimated_size)) FILTER (WHERE i.id IS NOT NULL), '[]') AS items,
              (SELECT n.address FROM incidents n WHERE n.cluster_id = c.id AND n.address IS NOT NULL
-               ORDER BY n.location <-> c.centroid LIMIT 1) AS zone
+               ORDER BY n.location <-> c.centroid LIMIT 1) AS zone,
+             (SELECT COUNT(*)::int FROM incidents r WHERE r.cluster_id = c.id AND r.status = 'resolved') AS resolved_count,
+             ROUND((AVG(EXTRACT(EPOCH FROM (NOW() - i.created_at))) / 3600)::numeric, 1)::float AS avg_wait_hours
         FROM clusters c
         LEFT JOIN incidents i ON i.cluster_id = c.id AND i.status IN ('pending', 'assigned')
        WHERE c.status = 'active'
@@ -106,6 +109,7 @@ const getAnalytics = async (req, res, next) => {
       data: {
         days,
         sla_hours: SLA_HOURS,
+        compliance_target: COMPLIANCE_TARGET,
         from,
         to: now,
         kpis: cur,
@@ -119,6 +123,8 @@ const getAnalytics = async (req, res, next) => {
           code: `C-${String(z.id).padStart(2, '0')}`,
           zone: z.zone,
           open_count: z.open_count,
+          resolved_count: z.resolved_count,
+          avg_wait_hours: z.avg_wait_hours, // espera media de los reportes abiertos de la zona
           estimated_tons: Math.round(z.items.reduce((s, i) => s + tonsOf(i), 0) * 100) / 100,
         })),
       },

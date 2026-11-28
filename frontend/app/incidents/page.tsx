@@ -2,10 +2,11 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Header } from '@/components/layout/Header';
+import { downloadFile, limaDateTime, limaToday, toCsv } from '@/lib/csv';
 import { EMPTY_FILTERS, IncidentFilters, IncidentFilterValues } from '@/components/incidents/IncidentFilters';
 import { IncidentTable } from '@/components/incidents/IncidentTable';
 import { IncidentDetailDrawer } from '@/components/incidents/IncidentDetailDrawer';
-import { incidentService, Incident, IncidentStatus, errorMessage } from '@/services/api';
+import { incidentService, Incident, IncidentStatus, errorMessage, STATUS_LABELS, URGENCY_LABELS, usersService } from '@/services/api';
 import { AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -96,25 +97,30 @@ export default function IncidentsPage() {
     }
   };
 
+  // US-07: exporta los incidentes de la lista (con los filtros aplicados)
   const handleExportCSV = () => {
-    const headers = ['Codigo', 'Vecino', 'Categoria', 'Urgencia', 'Estado', 'Latitud', 'Longitud', 'Fecha'];
-    const rows = filteredIncidents.map((i) => [
-      i.code,
-      `"${i.reporter_name}"`,
-      `"${i.category}"`,
-      i.urgency,
-      i.status,
-      i.latitude,
-      i.longitude,
-      `"${i.created_at}"`,
-    ]);
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const link = document.createElement('a');
-    link.setAttribute('href', encodeURI(csvContent));
-    link.setAttribute('download', `recolecta_incidentes_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    if (filteredIncidents.length === 0) {
+      setError('No hay incidentes para exportar con los filtros aplicados. Cambie o limpie los filtros.');
+      return;
+    }
+    const rows = [
+      ['ID', 'Fecha y hora', 'Dirección', 'Latitud', 'Longitud', 'Categoría', 'Urgencia', 'Estado', 'Zona', 'Vecino'],
+      ...filteredIncidents.map((i) => [
+        i.code,
+        limaDateTime(i.created_at),
+        i.address ?? '',
+        i.latitude.toFixed(6),
+        i.longitude.toFixed(6),
+        i.category,
+        URGENCY_LABELS[i.urgency],
+        STATUS_LABELS[i.status],
+        i.cluster_code ?? '',
+        i.reporter_name,
+      ]),
+    ];
+    downloadFile(`recolecta_incidentes_${limaToday()}.csv`, toCsv(rows));
+    usersService.record('incidents_exported', `${filteredIncidents.length} incidentes`);
+    setNotice(`Se descargó el CSV con ${filteredIncidents.length} ${filteredIncidents.length === 1 ? 'incidente' : 'incidentes'}.`);
   };
 
   const pendingCount = incidents.filter((i) => i.status === 'pending').length;
@@ -163,6 +169,7 @@ export default function IncidentsPage() {
           onChange={setFilters}
           onResetFilters={() => setFilters(EMPTY_FILTERS)}
           onExportCSV={handleExportCSV}
+          exportCount={filteredIncidents.length}
         />
 
         <IncidentTable

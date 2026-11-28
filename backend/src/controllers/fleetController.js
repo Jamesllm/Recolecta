@@ -6,12 +6,12 @@
  * de los reportes del clúster que aún no se recolectan, frente a la capacidad del camión.
  */
 
-const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { query } = require('../config/db');
 const { tonsOf } = require('../services/incidentRules');
 const { changeStatus } = require('../services/reportStatus');
 const { buildTrip, liveView } = require('../services/fleetSimulator');
+const { tempPassword } = require('../services/accounts');
 
 const PLATE_RE = /^[A-Z0-9]{3}-?\d{3}$/; // placas peruanas: ABC-123 o A1B-234
 const STATUS_LABEL = { available: 'Disponible', on_route: 'En ruta', maintenance: 'En mantenimiento' };
@@ -243,14 +243,6 @@ const getLive = async (req, res, next) => {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const DRIVER_UBIGEO = process.env.DRIVER_UBIGEO || '140101'; // distrito de las cuentas de conductor (Chiclayo)
-
-/** Contraseña temporal legible (8 letras y 2 números) que el gestor entrega al conductor */
-const tempPassword = () => {
-  const letters = 'abcdefghjkmnpqrstuvwxyz';
-  const bytes = crypto.randomBytes(10);
-  const word = Array.from(bytes.subarray(0, 8), (b) => letters[b % letters.length]).join('');
-  return word.charAt(0).toUpperCase() + word.slice(1) + String(bytes[8] % 10) + String(bytes[9] % 10);
-};
 
 /**
  * Crea (o enlaza) la cuenta del conductor del camión y devuelve una contraseña temporal una sola vez.

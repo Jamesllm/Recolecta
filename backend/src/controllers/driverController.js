@@ -12,9 +12,15 @@ const { changeStatus } = require('../services/reportStatus');
 const { liveView, startGps, applyGps, collectStop, finishTrip } = require('../services/fleetSimulator');
 
 /** Solo las cuentas con rol «driver». */
-const requireDriver = (req, res, next) => {
-  if (req.user?.role !== 'driver') return res.status(403).json({ success: false, message: 'Esta sección es solo para conductores de la flota.' });
-  return next();
+const requireDriver = async (req, res, next) => {
+  try {
+    const user = (await query('SELECT role, active FROM users WHERE id = $1', [req.user?.id])).rows[0];
+    if (user?.role !== 'driver') return res.status(403).json({ success: false, message: 'Esta sección es solo para conductores de la flota.' });
+    if (!user.active) return res.status(401).json({ success: false, message: 'Su cuenta de conductor fue desactivada. Comuníquese con la municipalidad.' });
+    return next();
+  } catch (error) {
+    return next(error);
+  }
 };
 
 const truckOf = async (userId) =>

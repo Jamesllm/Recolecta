@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js --host 0.0.0.0",
-    "db:init": "node scripts/initDb.js"
+    "db:init": "node scripts/initDb.js",
+    "admin:create": "node scripts/createAdmin.js"
   },
   "keywords": [
     "express",

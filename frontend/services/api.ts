@@ -6,6 +6,7 @@
  */
 
 import axios from 'axios';
+import { PanelUser, clearSession, getToken, requirePasswordChange } from '@/lib/session';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
 
@@ -15,6 +16,28 @@ export const apiClient = axios.create({
     'Content-Type': 'application/json',
   },
   timeout: 10000,
+});
+
+// Sesión del panel (US-10): cada petición lleva el token; un 401 cierra la sesión y un 403 por
+// contraseña temporal lleva a «Cambiar contraseña».
+apiClient.interceptors.request.use((config) => {
+  const token = getToken();
+  if (token) config.headers.set('Authorization', `Bearer ${token}`);
+  return config;
+});
+apiClient.interceptors.response.use(undefined, (error) => {
+  if (axios.isAxiosError(error) && error.response) {
+    const url = error.config?.url || '';
+    const code = error.response.data?.code;
+    if (error.response.status === 401 && !url.includes('/panel/login') && !url.includes('/password/change')) {
+      clearSession(code === 'account_disabled' ? 'disabled' : 'expired', error.response.data?.message);
+    } else if (error.response.status === 403 && code === 'password_change_required') {
+      requirePasswordChange();
+    } else if (error.response.status === 403 && code === 'not_panel') {
+      clearSession('expired', error.response.data?.message);
+    }
+  }
+  return Promise.reject(error);
 });
 
 // Estado de la conexión con la API, que muestran la cabecera y el menú lateral.
@@ -275,13 +298,16 @@ export interface AnalyticsKpis {
 export interface Analytics {
   days: number;
   sla_hours: number;
+  compliance_target: number; // meta de cumplimiento (%)
+  from: string;
+  to: string;
   kpis: AnalyticsKpis;
   previous: AnalyticsKpis;
   variation: Record<keyof AnalyticsKpis, number | null>;
   series: { label: string; date: string; received: number; resolved: number }[];
   by_category: { category: string; received: number; resolved: number; tons_collected: number }[];
   by_status: { status: IncidentStatus; count: number }[];
-  zones: { id: number; code: string; zone: string | null; open_count: number; estimated_tons: number }[];
+  zones: { id: number; code: string; zone: string | null; open_count: number; resolved_count: number; avg_wait_hours: number | null; estimated_tons: number }[];
 }
 
 export const analyticsService = {
@@ -471,7 +497,6 @@ export interface FleetBase {
 }
 
 export interface UsersSummary {
-  team: { id: number; full_name: string; email: string; role: string; created_at: string }[];
   citizens: { total: number; last_30_days: number; with_reports: number };
   recent: { id: number; full_name: string; distrito: string; created_at: string; reports: number }[];
 }
@@ -532,3 +557,120 @@ export const suggestedRoute = (cluster: Cluster) => {
 /** Radio del círculo de un clúster: distancia al reporte más lejano (mínimo 120 m) */
 export const clusterRadiusM = (c: Cluster) =>
   Math.max(120, ...c.incidents.map((i) => distanceM(c, i)));
+
+// ── Acceso al panel y usuarios y roles (US-10) ──────────────────────────────────────
+
+export const panelAuthService = {
+  async login(email: string, password: string): Promise<{ user: PanelUser; token: string }> {
+    const response = await call(() => apiClient.post('/panel/login', { email, password }));
+    return response.data.data;
+  },
+  async me(): Promise<PanelUser> {
+    const response = await call(() => apiClient.get('/panel/me'));
+    return response.data.data;
+  },
+  async changePassword(current_password: string, new_password: string): Promise<string> {
+    const response = await call(() => apiClient.post('/password/change', { current_password, new_password }));
+    return response.data.message;
+  },
+};
+
+export type StaffRole = 'admin' | 'manager' | 'inspector' | 'driver';
+
+export interface StaffUser {
+  id: number;
+  full_name: string;
+  email: string;
+  role: StaffRole;
+  role_label: string;
+  active: boolean;
+  pending_password: boolean;
+  last_login_at: string | null;
+  created_at: string;
+  invited_by: string | null;
+  truck_plate: string | null;
+}
+
+export interface ActivityEntry {
+  id: number;
+  action: string;
+  label: string;
+  detail: string | null;
+  created_at: string;
+  user: { full_name: string; role_label: string } | null;
+}
+
+export const usersService = {
+  async list(): Promise<{ users: StaffUser[]; roles: { value: StaffRole; label: string }[]; emailEnabled: boolean }> {
+    const response = await call(() => apiClient.get('/users'));
+    return { users: response.data.data, roles: response.data.roles, emailEnabled: response.data.email_enabled };
+  },
+  async invite(data: { full_name: string; email: string; role: StaffRole }): Promise<{ message: string; user: StaffUser; temp_password: string; emailed: boolean }> {
+    const response = await call(() => apiClient.post('/users', data));
+    return { message: response.data.message, ...response.data.data };
+  },
+  async update(id: number, patch: { role?: StaffRole; active?: boolean }): Promise<{ message: string; user: StaffUser }> {
+    const response = await call(() => apiClient.patch(`/users/${id}`, patch));
+    return { message: response.data.message, user: response.data.data };
+  },
+  async resetPassword(id: number): Promise<{ message: string; email: string; temp_password: string }> {
+    const response = await call(() => apiClient.post(`/users/${id}/reset-password`));
+    return { message: response.data.message, ...response.data.data };
+  },
+  async activity(limit = 30): Promise<ActivityEntry[]> {
+    const response = await call(() => apiClient.get('/activity', { params: { limit } }));
+    return response.data.data;
+  },
+  /** Registra una descarga del panel (resumen del día, CSV o informe); si falla, no interrumpe la descarga */
+  record(action: 'summary_exported' | 'incidents_exported' | 'analytics_exported', detail?: string) {
+    apiClient.post('/activity', { action, detail }).catch(() => undefined);
+  },
+};
+
+// ── Resumen operativo del día (US-07) ──────────────────────────────────────────────
+
+export interface DailyReport {
+  date: string;
+  is_today: boolean;
+  generated_at: string;
+  received: {
+    total: number;
+    with_account: number;
+    guests: number;
+    high_urgency: number;
+    tons: number;
+    by_category: { category: string; count: number }[];
+  };
+  assigned: number;
+  resolved: { total: number; tons: number; avg_hours: number | null };
+  rejected: number;
+  trucks: {
+    plate: string;
+    driver: string | null;
+    status: string;
+    route: string | null;
+    source: string;
+    started_at: string;
+    finished_at: string | null;
+    stops_total: number;
+    stops_collected: number;
+    stops_skipped: number;
+    km: number | null;
+  }[];
+  current: {
+    pending: number;
+    assigned: number;
+    tons_open: number;
+    critical: { code: string; title: string; address: string | null; created_at: string }[];
+    critical_total: number;
+    zones: { code: string; reports: number; tons: number; address: string | null }[];
+  } | null;
+  incidents: { code: string; title: string; category: string; urgency: Urgency; status: string; address: string | null; created_at: string }[];
+}
+
+export const dailyReportService = {
+  async get(date?: string): Promise<DailyReport> {
+    const response = await call(() => apiClient.get('/incidents/daily-report', { params: date ? { date } : {} }));
+    return response.data.data;
+  },
+};

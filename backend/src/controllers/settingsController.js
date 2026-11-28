@@ -28,15 +28,12 @@ const update = async (req, res, next) => {
 };
 
 /**
- * Usuarios: equipo municipal (rol gestor) y resumen de vecinos registrados.
- * De los vecinos no se devuelve el correo: el panel aún no tiene inicio de sesión (US-10, Sprint 3).
+ * Resumen de vecinos registrados (el equipo municipal se gestiona en GET /api/users, solo administrador).
+ * Por privacidad, de los vecinos no se devuelve el correo.
  * Endpoint: GET /api/users/summary
  */
 const usersSummary = async (req, res, next) => {
   try {
-    const team = await query(`
-      SELECT u.id, u.full_name, u.email, u.role, u.created_at
-        FROM users u WHERE u.role = 'manager' ORDER BY u.full_name`);
     const citizens = await query(`
       SELECT COUNT(*)::int AS total,
              COUNT(*) FILTER (WHERE u.created_at >= NOW() - INTERVAL '30 days')::int AS last_30_days,
@@ -48,7 +45,7 @@ const usersSummary = async (req, res, next) => {
         FROM users u JOIN distritos d ON d.ubigeo = u.ubigeo
        WHERE u.role = 'citizen'
        ORDER BY u.created_at DESC LIMIT 10`);
-    return res.status(200).json({ success: true, data: { team: team.rows, citizens: citizens.rows[0], recent: recent.rows } });
+    return res.status(200).json({ success: true, data: { citizens: citizens.rows[0], recent: recent.rows } });
   } catch (error) {
     return next(error);
   }

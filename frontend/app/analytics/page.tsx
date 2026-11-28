@@ -3,8 +3,10 @@
 import React, { useEffect, useState } from 'react';
 import { Header } from '@/components/layout/Header';
 import { GroupedBars } from '@/components/analytics/GroupedBars';
-import { Analytics, AnalyticsKpis, STATUS_BADGE, STATUS_LABELS, analyticsService, errorMessage, formatTons } from '@/services/api';
-import { AlertCircle, ArrowDownRight, ArrowUpRight, Clock, FileText, Minus, RefreshCw, Users, Weight } from 'lucide-react';
+import { Analytics, AnalyticsKpis, STATUS_BADGE, STATUS_LABELS, analyticsService, errorMessage, formatTons, usersService } from '@/services/api';
+import { downloadFile, limaDateTime, limaToday, toCsv } from '@/lib/csv';
+import { useSession } from '@/components/auth/SessionProvider';
+import { AlertCircle, ArrowDownRight, ArrowUpRight, CheckCircle2, Clock, Download, FileText, Minus, RefreshCw, Users, Weight } from 'lucide-react';
 
 // Colores de las series (paleta categórica validada para daltonismo)
 const RECEIVED = '#2a78d6';
@@ -17,8 +19,23 @@ const PERIODS: Array<{ days: 7 | 30 | 90; label: string }> = [
 
 const fmt = (n: number | null, digits = 1) => (n == null ? 'n/d' : n.toFixed(digits).replace('.', ','));
 const formatHours = (h: number | null) => (h == null ? 'n/d' : h < 48 ? `${fmt(h)} h` : `${fmt(h / 24)} días`);
+const pct = (part: number, total: number) => (total ? Math.round((part / total) * 1000) / 10 : 0);
+
+/**
+ * Variación frente al periodo anterior. Si el periodo anterior casi no tuvo datos, el porcentaje se dispara
+ * (p. ej., de 0,01 t a 31,9 t serían +318 800 %): a partir de +300 % se muestra como «×N veces».
+ */
+const variationText = (v: number | null) => {
+  if (v == null) return 'Sin datos del periodo anterior para comparar';
+  if (v >= 300) {
+    const times = v / 100 + 1;
+    return `×${times >= 100 ? String(Math.round(times)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') : fmt(times)} frente al periodo anterior`;
+  }
+  return `${v > 0 ? '+' : ''}${fmt(v)} % frente al periodo anterior`;
+};
 
 export default function AnalyticsPage() {
+  const { user } = useSession();
   const [days, setDays] = useState<7 | 30 | 90>(30);
   const [data, setData] = useState<Analytics | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -43,6 +60,40 @@ export default function AnalyticsPage() {
   }, [days]);
 
   const maxCategory = Math.max(1, ...(data?.by_category.map((c) => c.received) ?? [1]));
+  const empty = !!data && data.kpis.received === 0 && data.kpis.resolved === 0;
+
+  // «Descargar informe» (US-09): indicadores, variación, serie, categorías y zonas del periodo en CSV
+  const downloadReport = () => {
+    if (!data) return;
+    const label = PERIODS.find((p) => p.days === days)?.label ?? `${days} días`;
+    const v = (k: keyof AnalyticsKpis) => (data.variation[k] == null ? 'sin datos previos' : `${fmt(data.variation[k])} %`);
+    const rows: (string | number | null)[][] = [
+      ['Informe de indicadores del servicio de recolección', label],
+      ['Periodo', `${limaDateTime(data.from)} a ${limaDateTime(data.to)}`],
+      ['Generado por', user?.full_name ?? '', limaDateTime(new Date().toISOString())],
+      [],
+      ['Indicador', 'Periodo actual', 'Periodo anterior', 'Variación'],
+      ['Reportes recibidos', data.kpis.received, data.previous.received, v('received')],
+      ['Reportes atendidos', data.kpis.resolved, data.previous.resolved, v('resolved')],
+      ['Reportes rechazados', data.kpis.rejected, data.previous.rejected, v('rejected')],
+      ['Tiempo medio de resolución (h)', data.kpis.avg_resolution_hours, data.previous.avg_resolution_hours, v('avg_resolution_hours')],
+      ['Toneladas recolectadas (estimadas)', data.kpis.tons_collected, data.previous.tons_collected, v('tons_collected')],
+      ['Vecinos participantes', data.kpis.participants, data.previous.participants, v('participants')],
+      [`Cumplimiento (atendidos en ${data.sla_hours} h) %`, data.kpis.compliance_pct, data.previous.compliance_pct, v('compliance_pct')],
+      ['Meta de cumplimiento %', data.compliance_target],
+      [],
+      ['Categoría', 'Recibidos', '% del total', 'Atendidos', 'Toneladas recolectadas'],
+      ...data.by_category.map((c) => [c.category, c.received, pct(c.received, data.kpis.received), c.resolved, c.tons_collected]),
+      [],
+      ['Ranking de zonas', 'Reportes abiertos', 'Toneladas estimadas', 'Espera media (h)', 'Atendidos en la zona', 'Referencia'],
+      ...data.zones.map((z) => [z.code, z.open_count, z.estimated_tons, z.avg_wait_hours, z.resolved_count, z.zone]),
+      [],
+      [days === 90 ? 'Semana' : 'Día', 'Recibidos', 'Atendidos'],
+      ...data.series.map((s) => [s.date, s.received, s.resolved]),
+    ];
+    downloadFile(`recolecta_informe_${days}d_${limaToday()}.csv`, toCsv(rows));
+    usersService.record('analytics_exported', label);
+  };
   const maxZone = Math.max(1, ...(data?.zones.map((z) => z.open_count) ?? [1]));
 
   return (
@@ -65,20 +116,39 @@ export default function AnalyticsPage() {
               </button>
             ))}
           </div>
-          <button
-            onClick={() => load()}
-            disabled={isLoading}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-emerald-600' : ''}`} />
-            <span>Recargar</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => load()}
+              disabled={isLoading}
+              className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-emerald-600' : ''}`} />
+              <span>Recargar</span>
+            </button>
+            <button
+              type="button"
+              onClick={downloadReport}
+              disabled={!data || isLoading || empty}
+              title={empty ? 'No hay reportes en este periodo' : 'Descarga los indicadores del periodo en CSV'}
+              className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white rounded-xl cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Descargar informe</span>
+            </button>
+          </div>
         </div>
 
         {error && (
           <div className="flex items-center gap-2 px-4 py-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-sm font-medium">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
+          </div>
+        )}
+
+        {empty && (
+          <div className="flex items-center gap-2 px-4 py-3 rounded-xl border border-slate-200 bg-white text-slate-600 text-sm">
+            <AlertCircle className="w-4 h-4 shrink-0 text-slate-400" />
+            <span>No se recibieron ni atendieron reportes en este periodo. Elija un periodo más amplio.</span>
           </div>
         )}
 
@@ -136,6 +206,20 @@ export default function AnalyticsPage() {
                   <p className="text-xs text-slate-500">Reportes del periodo atendidos en {data.sla_hours} h o menos (sin contar los rechazados)</p>
                 </div>
                 <p className="text-4xl font-bold text-slate-900">{data.kpis.compliance_pct == null ? 'n/d' : `${fmt(data.kpis.compliance_pct)} %`}</p>
+                {data.kpis.compliance_pct != null && (
+                  <div className="space-y-1.5">
+                    <div className="relative h-2.5 bg-slate-100 rounded-full">
+                      <div className="h-full rounded-full bg-slate-700" style={{ width: `${Math.min(100, data.kpis.compliance_pct)}%` }} />
+                      <span className="absolute -top-1 h-[18px] w-0.5 bg-slate-900" style={{ left: `${data.compliance_target}%` }} aria-hidden="true" />
+                    </div>
+                    <p className={`flex items-center gap-1.5 text-xs font-semibold ${data.kpis.compliance_pct >= data.compliance_target ? 'text-emerald-800' : 'text-rose-700'}`}>
+                      {data.kpis.compliance_pct >= data.compliance_target ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
+                      {data.kpis.compliance_pct >= data.compliance_target
+                        ? `Cumple la meta de ${data.compliance_target} %`
+                        : `Por debajo de la meta de ${data.compliance_target} % (faltan ${fmt(data.compliance_target - data.kpis.compliance_pct)} puntos)`}
+                    </p>
+                  </div>
+                )}
                 <div className="space-y-2">
                   <p className="text-xs font-semibold text-slate-700">Estado actual de los reportes del periodo</p>
                   {data.by_status.map((s) => (
@@ -161,7 +245,7 @@ export default function AnalyticsPage() {
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-semibold text-slate-800">{c.category}</span>
                         <span className="text-slate-500">
-                          <b className="text-slate-900">{c.received}</b> recibidos · {c.resolved} atendidos · {formatTons(c.tons_collected)}
+                          <b className="text-slate-900">{c.received}</b> ({fmt(pct(c.received, data.kpis.received))} %) · {c.resolved} atendidos · {formatTons(c.tons_collected)}
                         </span>
                       </div>
                       <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
@@ -188,7 +272,7 @@ export default function AnalyticsPage() {
                         <div className="flex-1 min-w-0 space-y-1">
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold text-slate-800 truncate">{z.zone ?? 'Sin dirección'} <span className="text-slate-400 font-normal">· {z.code}</span></span>
-                            <span className="text-slate-500 shrink-0"><b className="text-slate-900">{z.open_count}</b> abiertos · ≈ {formatTons(z.estimated_tons)}</span>
+                            <span className="text-slate-500 shrink-0"><b className="text-slate-900">{z.open_count}</b> abiertos · ≈ {formatTons(z.estimated_tons)} · espera media {formatHours(z.avg_wait_hours)}</span>
                           </div>
                           <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
                             <div className="h-full rounded-full bg-slate-500" style={{ width: `${(z.open_count / maxZone) * 100}%` }} />
@@ -226,7 +310,7 @@ const Kpi: React.FC<{
       <p className="text-3xl font-bold text-slate-900">{value}</p>
       <p className="flex items-center gap-1 text-xs text-slate-500">
         <Arrow className="w-3.5 h-3.5" />
-        {v == null ? 'Sin datos del periodo anterior' : `${v > 0 ? '+' : ''}${fmt(v)} % frente al periodo anterior`}
+        {variationText(v)}
       </p>
     </div>
   );
