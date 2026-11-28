@@ -18,7 +18,8 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "pe.recolectaplus.app"
+      "package": "pe.recolectaplus.app",
+      "versionCode": 1
     },
     "web": {
       "favicon": "./assets/favicon.png"

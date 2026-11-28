@@ -1,6 +1,7 @@
 // Perfil del conductor · «Mi ruta»: paradas en orden, GPS en vivo para la central y «Recogido» en cada parada
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Redirect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -117,6 +118,15 @@ export default function DriverScreen() {
       cancelled = true;
       sub?.remove();
       clearInterval(clock);
+    };
+  }, [started]);
+
+  // Con la ruta iniciada la pantalla no se apaga: el GPS se envía mientras «Mi ruta» está abierta
+  useEffect(() => {
+    if (!started) return undefined;
+    activateKeepAwakeAsync('mi-ruta').catch(() => undefined);
+    return () => {
+      deactivateKeepAwake('mi-ruta').catch(() => undefined);
     };
   }, [started]);
 
